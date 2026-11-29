@@ -47,8 +47,12 @@ object Feed {
             Kind.PICSUM -> picsum(after)
             Kind.APOD -> apod()
             Kind.ARTIC -> artic(after)
-            Kind.GITHUB -> github(src, after)
+            Kind.GITHUB, Kind.COMMUNITY -> github(src, after)
             Kind.PIXABAY -> pixabay(src, after)
+            Kind.NASA -> nasa(src, after)
+            Kind.CLEVELAND -> cleveland(src, after)
+            Kind.COMMONS -> commons(src, after)
+            Kind.SEARCH -> search(src.sub, after)
         }
     } catch (e: JSONException) {
         throw IOException("${src.label} sent something unreadable. Try another source.")
@@ -58,6 +62,7 @@ object Feed {
         Kind.BING -> "Bing daily"
         Kind.WALLHAVEN -> "Wallhaven, top of the month"
         Kind.APOD -> "NASA, astronomy picture"
+        Kind.COMMUNITY -> "Community"
         Kind.ARTIC -> "Art Institute of Chicago"
         Kind.PICSUM -> "Photography"
         else -> s.label
@@ -111,8 +116,9 @@ object Feed {
 
     /** Random starting page so auto-change doesn't keep drawing from page one. */
     fun startCursor(src: Source): String? = when (src.kind) {
-        Kind.WALLHAVEN, Kind.ARTIC, Kind.PICSUM, Kind.PIXABAY -> (1..8).random().toString()
-        Kind.GITHUB -> {
+        Kind.WALLHAVEN, Kind.ARTIC, Kind.PICSUM, Kind.PIXABAY, Kind.NASA -> (1..8).random().toString()
+        Kind.CLEVELAND, Kind.COMMONS -> ((0..10).random() * 40).toString()
+        Kind.GITHUB, Kind.COMMUNITY -> {
             val pages = (ghPaths(src).size + GH_PAGE - 1) / GH_PAGE
             (1..maxOf(pages, 1)).random().toString()
         }
@@ -246,6 +252,114 @@ object Feed {
         }
         // Random sample every call, so there is always "more".
         return Page(out, "more")
+    }
+
+    /** Words people can tap instead of typing. */
+    val hashtags = listOf(
+        "nature", "dark", "minimal", "space", "mountains", "ocean", "sunset", "city",
+        "flowers", "abstract", "anime", "forest", "neon", "architecture", "texture", "sky",
+    )
+
+    /** Searches every source that has a search box, in parallel, and interleaves the results. */
+    private fun search(raw: String, after: String?): Page {
+        val q = raw.trim().removePrefix("#").trim()
+        if (q.isEmpty()) return Page(emptyList(), null)
+        val page = after?.toIntOrNull() ?: 1
+        val e = URLEncoder.encode(q, "UTF-8")
+        val jobs = ArrayList<Pair<Source, String>>()
+        jobs += Source("s-wh", "Wallhaven", Kind.WALLHAVEN, extra = "${Sources.WH}&categories=111&sorting=relevance&q=$e") to page.toString()
+        jobs += Source("s-ns", "NASA", Kind.NASA, q) to page.toString()
+        jobs += Source("s-cl", "Museum", Kind.CLEVELAND, extra = "&q=$e") to ((page - 1) * 40).toString()
+        jobs += Source("s-cm", "Commons", Kind.COMMONS, q) to ((page - 1) * 40).toString()
+        if (pixabayKey.isNotBlank()) jobs += Source("s-px", "Pixabay", Kind.PIXABAY, extra = "&q=$e") to page.toString()
+
+        val results = arrayOfNulls<Page>(jobs.size)
+        val threads = jobs.mapIndexed { i, (s, cur) ->
+            Thread { results[i] = try { load(s, Sort.HOT, cur) } catch (_: Exception) { null } }.also { it.start() }
+        }
+        threads.forEach { it.join() }
+        if (results.all { it == null }) throw IOException("Every source said no. Check your connection.")
+
+        val lists = results.filterNotNull().map { it.items }
+        val out = ArrayList<Wall>()
+        var i = 0
+        while (lists.any { i < it.size }) {
+            for (l in lists) if (i < l.size) out += l[i]
+            i++
+        }
+        val more = results.any { it?.after != null }
+        return Page(out.distinctBy { it.id }, if (more && page < 10) (page + 1).toString() else null)
+    }
+
+    /** NASA Image and Video Library. No key. Public domain in most cases; credits live on images.nasa.gov. */
+    private fun nasa(src: Source, after: String?): Page {
+        val page = after?.toIntOrNull() ?: 1
+        val q = java.net.URLEncoder.encode(src.sub, "UTF-8")
+        val c = JSONObject(Net.text("https://images-api.nasa.gov/search?q=$q&media_type=image&page_size=40&page=$page"))
+            .getJSONObject("collection")
+        val items = c.getJSONArray("items")
+        val out = ArrayList<Wall>(items.length())
+        for (i in 0 until items.length()) {
+            val it = items.getJSONObject(i)
+            val d = it.getJSONArray("data").getJSONObject(0)
+            val href = it.optJSONArray("links")?.optJSONObject(0)?.optString("href").orEmpty().replace("http://", "https://")
+            if (href.isEmpty() || !href.contains("~")) continue
+            val base = href.substringBeforeLast("~")
+            out += Wall("ns${d.getString("nasa_id")}", d.optString("title"), href, "$base~large.jpg")
+        }
+        var more = false
+        val links = c.optJSONArray("links")
+        if (links != null) for (i in 0 until links.length()) if (links.getJSONObject(i).optString("rel") == "next") more = true
+        return Page(out, if (more && page < 100) (page + 1).toString() else null)
+    }
+
+    /** Cleveland Museum of Art Open Access (CC0). No key. Portrait-ish works only, so the centre crop isn't brutal. */
+    private fun cleveland(src: Source, after: String?): Page {
+        val skip = after?.toIntOrNull() ?: 0
+        val j = JSONObject(Net.text("https://openaccess-api.clevelandart.org/api/artworks/?cc0=1&has_image=1&limit=40&skip=$skip${src.extra}"))
+        val arr = j.getJSONArray("data")
+        val out = ArrayList<Wall>(arr.length())
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            val im = o.optJSONObject("images") ?: continue
+            val web = im.optJSONObject("web") ?: continue
+            val print = im.optJSONObject("print") ?: web
+            val w = web.optString("width").toIntOrNull() ?: continue
+            val h = web.optString("height").toIntOrNull() ?: continue
+            if (h < w * 0.9) continue
+            out += Wall("cl${o.getInt("id")}", o.optString("title"), web.getString("url"), print.getString("url"))
+        }
+        val total = j.optJSONObject("info")?.optInt("total", 0) ?: 0
+        return Page(out, if (skip + 40 < total && skip < 2000) (skip + 40).toString() else null)
+    }
+
+    /** Wikimedia Commons featured pictures via the MediaWiki search API. No key; needs a real User-Agent. */
+    private fun commons(src: Source, after: String?): Page {
+        val off = after?.toIntOrNull() ?: 0
+        val term = ("incategory:\"Featured pictures on Wikimedia Commons\" filetype:bitmap " + src.sub).trim()
+        val q = java.net.URLEncoder.encode(term, "UTF-8")
+        val j = JSONObject(
+            Net.text(
+                "https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=$q" +
+                    "&gsrnamespace=6&gsrlimit=40&gsroffset=$off&prop=imageinfo&iiprop=url|size&iiurlwidth=480&format=json",
+            ),
+        )
+        val pages = j.optJSONObject("query")?.optJSONObject("pages")
+        val out = ArrayList<Wall>()
+        if (pages != null) {
+            val list = pages.keys().asSequence().map { pages.getJSONObject(it) }.sortedBy { it.optInt("index") }
+            for (p in list) {
+                val ii = p.optJSONArray("imageinfo")?.optJSONObject(0) ?: continue
+                val thumb = ii.optString("thumburl")
+                val title = p.optString("title").removePrefix("File:")
+                if (thumb.isEmpty() || title.isEmpty()) continue
+                val full = "https://commons.wikimedia.org/wiki/Special:FilePath/" +
+                    java.net.URLEncoder.encode(title.replace(' ', '_'), "UTF-8").replace("+", "%20") + "?width=1600"
+                out += Wall("cm${p.optLong("pageid")}", title.substringBeforeLast('.'), thumb, full)
+            }
+        }
+        val next = j.optJSONObject("continue")?.optInt("gsroffset", -1) ?: -1
+        return Page(out, if (next > 0 && next < 1000) next.toString() else null)
     }
 
     private fun artic(after: String?): Page {

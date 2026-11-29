@@ -40,6 +40,11 @@ class Prefs(ctx: Context) {
         get() = sp.getInt("ds", 55)
         set(v) = sp.edit().putInt("ds", v).apply()
 
+    /** Ignore the source chips and pick from everything, one random kind at a time. */
+    var autoRandom: Boolean
+        get() = sp.getBoolean("rnd", false)
+        set(v) = sp.edit().putBoolean("rnd", v).apply()
+
     var autoUpdate: Boolean
         get() = sp.getBoolean("au", true)
         set(v) = sp.edit().putBoolean("au", v).apply()

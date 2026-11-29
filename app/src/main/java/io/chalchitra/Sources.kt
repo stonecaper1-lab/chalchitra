@@ -1,6 +1,6 @@
 package io.chalchitra
 
-enum class Kind { REDDIT, BING, WALLHAVEN, PICSUM, APOD, ARTIC, GITHUB, PIXABAY }
+enum class Kind { REDDIT, BING, WALLHAVEN, PICSUM, APOD, ARTIC, GITHUB, PIXABAY, NASA, CLEVELAND, COMMONS, SEARCH, COMMUNITY }
 
 enum class Sort(val label: String) {
     HOT("Hot"),
@@ -23,16 +23,26 @@ data class Source(
 )
 
 object Sources {
-    private const val WH = "purity=100&atleast=1080x1920&ratios=portrait"
+    const val WH = "purity=100&atleast=1080x1920&ratios=portrait"
 
     val all = listOf(
         Source("bing", "Bing daily", Kind.BING),
+        Source("community", "Community", Kind.COMMUNITY, "walls/", extra = "stonecaper1-lab/chalchitra-community"),
         Source("wh", "Wallhaven", Kind.WALLHAVEN, extra = "$WH&categories=111&sorting=toplist&topRange=1M"),
         Source("wh-dark", "Wallhaven dark", Kind.WALLHAVEN, extra = "$WH&categories=111&colors=000000&sorting=toplist&topRange=1y"),
         Source("wh-anime", "Wallhaven anime", Kind.WALLHAVEN, extra = "$WH&categories=010&sorting=toplist&topRange=1M"),
         Source("picsum", "Photos", Kind.PICSUM),
         Source("apod", "NASA APOD", Kind.APOD),
         Source("artic", "Art", Kind.ARTIC),
+        Source("nasa-neb", "NASA nebulae", Kind.NASA, "nebula"),
+        Source("nasa-gal", "NASA galaxies", Kind.NASA, "galaxy"),
+        Source("nasa-earth", "Earth from space", Kind.NASA, "earth from orbit"),
+        Source("cma", "Museum paintings", Kind.CLEVELAND, extra = "&type=Painting"),
+        Source("cma-jp", "Japanese prints", Kind.CLEVELAND, extra = "&q=ukiyo-e"),
+        Source("cma-land", "Museum landscapes", Kind.CLEVELAND, extra = "&q=landscape"),
+        Source("cm-fp", "Commons featured", Kind.COMMONS, ""),
+        Source("cm-land", "Commons landscapes", Kind.COMMONS, "landscape"),
+        Source("cm-sky", "Commons skies", Kind.COMMONS, "sky"),
         Source("pixabay", "Pixabay", Kind.PIXABAY),
         Source("pixabay-nature", "Pixabay nature", Kind.PIXABAY, extra = "&category=nature"),
         Source("pixabay-bg", "Pixabay backgrounds", Kind.PIXABAY, extra = "&category=backgrounds"),

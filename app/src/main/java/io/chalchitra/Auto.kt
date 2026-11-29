@@ -14,11 +14,18 @@ object Auto {
     fun runOnce(ctx: Context): Boolean {
         val pr = Prefs(ctx)
         Feed.pixabayKey = pr.pixabayKey
-        val srcs = pr.sources.map { Sources.byId(it) }
+        val eligible = Sources.all
             .filter { pr.showReddit || it.kind != Kind.REDDIT }
             .filter { pr.pixabayKey.isNotBlank() || it.kind != Kind.PIXABAY }
-            .ifEmpty { listOf(Sources.all[0]) }
-            .shuffled()
+        val srcs = if (pr.autoRandom) {
+            // One random source per kind, kinds shuffled: 22 GitHub repos don't get 22 votes.
+            eligible.groupBy { it.kind }.values.map { it.random() }.shuffled()
+        } else {
+            pr.sources.map { Sources.byId(it) }
+                .filter { s -> eligible.any { it.id == s.id } }
+                .ifEmpty { listOf(Sources.all[0]) }
+                .shuffled()
+        }
         for (s in srcs) {
             try {
                 val cursor = Feed.startCursor(s)

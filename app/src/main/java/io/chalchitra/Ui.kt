@@ -33,6 +33,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -49,6 +54,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -86,7 +92,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -132,7 +143,7 @@ object Thumbs {
 fun Root() {
     val ctx = LocalContext.current
     val pr = remember { Prefs(ctx) }
-    var detail by remember { mutableStateOf<Wall?>(null) }
+    var detail by remember { mutableStateOf<Opened?>(null) }
     var tab by rememberSaveable { mutableStateOf(0) }
     var showReddit by remember { mutableStateOf(pr.showReddit) }
     var pxKey by remember { mutableStateOf(pr.pixabayKey) }
@@ -175,18 +186,21 @@ fun Root() {
                 }
             }
         }
-        detail?.let { w -> Detail(w, onClose = { detail = null; favTick++ }) }
+        detail?.let { o -> DetailPager(o, onClose = { detail = null; favTick++ }) }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Home(showReddit: Boolean, hasPixabay: Boolean, onOpen: (Wall) -> Unit) {
+fun Home(showReddit: Boolean, hasPixabay: Boolean, onOpen: (Opened) -> Unit) {
     var srcId by rememberSaveable { mutableStateOf(Sources.all[0].id) }
     var sort by rememberSaveable { mutableStateOf(Sort.HOT) }
     val featured by produceState<List<HeroItem>?>(null) { value = Feed.featured() }
     var lastGh by rememberSaveable { mutableStateOf("gh-aes") }
-    val src = Sources.byId(srcId)
+    var input by rememberSaveable { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
+    val searching = query.isNotBlank()
+    val src = if (searching) Source("search", "Search", Kind.SEARCH, query.trim()) else Sources.byId(srcId)
     val visible = remember(showReddit, hasPixabay) {
         Sources.all.filter { (showReddit || it.kind != Kind.REDDIT) && (hasPixabay || it.kind != Kind.PIXABAY) }
     }
@@ -208,7 +222,7 @@ fun Home(showReddit: Boolean, hasPixabay: Boolean, onOpen: (Wall) -> Unit) {
         loading = true
         error = null
         val g = gen[0]
-        val s = Sources.byId(srcId)
+        val s = src
         val so = sort
         scope.launch {
             try {
@@ -234,7 +248,7 @@ fun Home(showReddit: Boolean, hasPixabay: Boolean, onOpen: (Wall) -> Unit) {
         }
     }
 
-    LaunchedEffect(srcId, sort) {
+    LaunchedEffect(srcId, sort, query) {
         gen[0]++
         items.clear()
         after = null
@@ -249,7 +263,43 @@ fun Home(showReddit: Boolean, hasPixabay: Boolean, onOpen: (Wall) -> Unit) {
         topBar = { TopAppBar(title = { Text("Chalchitra", style = MaterialTheme.typography.headlineMedium) }) },
     ) { pad ->
         Column(Modifier.padding(pad)) {
+            val focus = androidx.compose.ui.platform.LocalFocusManager.current
+            fun go(t: String) {
+                input = t
+                query = t.trim().removePrefix("#").trim()
+                focus.clearFocus()
+            }
+            OutlinedTextField(
+                value = input,
+                onValueChange = { input = it },
+                placeholder = { Text("Search, or try #sunset") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (input.isNotEmpty() || searching) {
+                        IconButton(onClick = { input = ""; query = "" }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Clear search")
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(28.dp),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { go(input) }),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            )
             LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(Feed.hashtags, key = { "tag-$it" }) { t ->
+                    FilterChip(
+                        selected = searching && query.equals(t, ignoreCase = true),
+                        onClick = { if (searching && query.equals(t, ignoreCase = true)) { input = ""; query = "" } else go("#$t") },
+                        label = { Text("#$t") },
+                    )
+                }
+            }
+            if (!searching) LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -303,8 +353,11 @@ fun Home(showReddit: Boolean, hasPixabay: Boolean, onOpen: (Wall) -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                item(span = { GridItemSpan(maxLineSpan) }, key = "hero") {
-                    Hero(featured, onOpen)
+                if (!searching) item(span = { GridItemSpan(maxLineSpan) }, key = "hero") {
+                    Hero(featured) { w ->
+                        val l = featured?.map { it.w } ?: listOf(w)
+                        onOpen(Opened(l, l.indexOfFirst { it.id == w.id }.coerceAtLeast(0)))
+                    }
                 }
                 itemsIndexed(items, key = { _, w -> w.id }) { i, w ->
                     if (i >= items.size - 6) LaunchedEffect(items.size) { more() }
@@ -321,7 +374,7 @@ fun Home(showReddit: Boolean, hasPixabay: Boolean, onOpen: (Wall) -> Unit) {
                             .aspectRatio(9f / 16f)
                             .clip(Arch.tile)
                             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                            .clickable(interactionSource = press, indication = LocalIndication.current) { onOpen(w) },
+                            .clickable(interactionSource = press, indication = LocalIndication.current) { onOpen(Opened(items.toList(), i)) },
                     ) {
                         val bm by produceState<Bitmap?>(null, w.thumb) { value = Thumbs.get(w.thumb) }
                         bm?.let {
@@ -332,6 +385,18 @@ fun Home(showReddit: Boolean, hasPixabay: Boolean, onOpen: (Wall) -> Unit) {
                                 contentScale = ContentScale.Crop,
                             )
                         }
+                    }
+                }
+                if (!loading && error == null && items.isEmpty() && (searching || end)) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Text(
+                            if (searching) "Nothing for \"${query}\". Try a shorter word, or a hashtag."
+                            else if (src.kind == Kind.COMMUNITY) "No community wallpapers yet. Be the first (Settings, Share a wallpaper)."
+                            else "Nothing here. Try another chip.",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(24.dp),
+                        )
                     }
                 }
                 if (loading) {
@@ -440,22 +505,52 @@ private fun HeroCard(item: HeroItem, onOpen: (Wall) -> Unit) {
     }
 }
 
+/** A list of wallpapers plus the one that was tapped, so the preview can swipe sideways. */
+class Opened(val list: List<Wall>, val index: Int)
+
+private fun creditFor(w: Wall): Pair<String, String>? = when {
+    w.id.startsWith("wh") -> "Wallhaven" to "https://wallhaven.cc/w/${w.id.removePrefix("wh")}"
+    w.id.startsWith("px") -> "Pixabay" to "https://pixabay.com/images/id-${w.id.removePrefix("px")}/"
+    w.id.startsWith("ns") -> "NASA" to "https://images.nasa.gov/details/${w.id.removePrefix("ns")}"
+    w.id.startsWith("ar") -> "Art Institute of Chicago" to "https://www.artic.edu/artworks/${w.id.removePrefix("ar")}"
+    w.id.startsWith("cm") -> "Wikimedia Commons" to "https://commons.wikimedia.org/?curid=${w.id.removePrefix("cm")}"
+    else -> null
+}
+
 @Composable
-fun Detail(w: Wall, onClose: () -> Unit) {
+fun DetailPager(o: Opened, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val pr = remember { Prefs(ctx) }
     val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val pager = rememberPagerState(initialPage = o.index.coerceIn(0, o.list.size - 1)) { o.list.size }
+    val w = o.list[pager.currentPage]
     var raw by remember { mutableStateOf<Bitmap?>(null) }
+    var rawId by remember { mutableStateOf<String?>(null) }
     var failed by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    var fav by remember { mutableStateOf(pr.isFav(w.id)) }
-    val thumb by produceState<Bitmap?>(null, w.thumb) { value = Thumbs.get(w.thumb) }
+    var favs by remember { mutableStateOf(pr.favs().map { it.id }.toSet()) }
+    var lock by remember { mutableStateOf(false) }
+    var strength by remember { mutableStateOf(pr.dimStrength.toFloat()) }
+    val clock = remember {
+        val d = java.util.Date()
+        java.text.SimpleDateFormat("h:mm", java.util.Locale.getDefault()).format(d) to
+            java.text.SimpleDateFormat("EEEE, d MMMM", java.util.Locale.getDefault()).format(d)
+    }
 
     BackHandler(onBack = onClose)
 
-    LaunchedEffect(w.id) {
+    // Only the page you are looking at gets the full-resolution render; the rest stay thumbnails.
+    LaunchedEffect(pager.currentPage) {
+        raw = null
+        rawId = null
+        failed = null
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        delay(250)
         try {
-            raw = withContext(Dispatchers.IO) { Engine.render(ctx, w.full) }
+            val b = withContext(Dispatchers.IO) { Engine.render(ctx, w.full) }
+            raw = b
+            rawId = w.id
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -469,7 +564,7 @@ fun Detail(w: Wall, onClose: () -> Unit) {
         scope.launch {
             val ok = withContext(Dispatchers.IO) {
                 try {
-                    Engine.apply(ctx, b, target, pr.dimOn, pr.dimStrength)
+                    Engine.apply(ctx, b, target, pr.dimOn, strength.toInt())
                     pr.markSeen(w.id)
                     Engine.clearCache(ctx)
                     true
@@ -478,6 +573,7 @@ fun Detail(w: Wall, onClose: () -> Unit) {
                 }
             }
             busy = false
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             Toast.makeText(ctx, if (ok) "Done. Your phone looks marginally less sad." else "Android refused. Shocking, I know.", Toast.LENGTH_SHORT).show()
             if (ok) onClose()
         }
@@ -485,40 +581,57 @@ fun Detail(w: Wall, onClose: () -> Unit) {
 
     val density = LocalDensity.current.density
     val dimHeight = (Engine.dimLengthPx(ctx) / density).dp
+    val credit = creditFor(w)
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        val shown = raw ?: thumb
-        if (shown != null) {
-            Image(
-                bitmap = remember(shown) { shown.asImageBitmap() },
-                contentDescription = w.title,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
-            )
+        HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = 0) { i ->
+            val pw = o.list[i]
+            val thumb by produceState<Bitmap?>(null, pw.thumb) { value = Thumbs.get(pw.thumb) }
+            val shown = if (rawId == pw.id) raw else thumb
+            Box(Modifier.fillMaxSize()) {
+                shown?.let {
+                    Image(
+                        bitmap = remember(it) { it.asImageBitmap() },
+                        contentDescription = pw.title,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                }
+            }
         }
         if (pr.dimOn) {
             Box(
                 Modifier
                     .fillMaxWidth()
                     .height(dimHeight)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color.Black.copy(alpha = pr.dimStrength / 100f), Color.Transparent)
-                        )
-                    ),
+                    .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = strength / 100f), Color.Transparent))),
             )
+        }
+        if (lock) {
+            Column(
+                Modifier.fillMaxWidth().statusBarsPadding().padding(top = 96.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(clock.first, color = Color.White, fontSize = 76.sp, fontWeight = FontWeight.Light)
+                Text(clock.second, color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.titleMedium)
+            }
         }
         IconButton(onClick = onClose, modifier = Modifier.statusBarsPadding().padding(4.dp)) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
         }
+        val isFav = w.id in favs
         IconButton(
-            onClick = { fav = pr.toggleFav(w) },
+            onClick = {
+                pr.toggleFav(w)
+                favs = pr.favs().map { it.id }.toSet()
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            },
             modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(4.dp),
         ) {
             Icon(
-                if (fav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                contentDescription = if (fav) "Remove from saved" else "Save",
-                tint = if (fav) Color(0xFFFFB4A8) else Color.White,
+                if (isFav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                contentDescription = if (isFav) "Remove from saved" else "Save",
+                tint = if (isFav) Color(0xFFFFB4A8) else Color.White,
             )
         }
         Column(
@@ -529,17 +642,56 @@ fun Detail(w: Wall, onClose: () -> Unit) {
                 .navigationBarsPadding()
                 .padding(16.dp),
         ) {
-            Text(w.title, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(12.dp))
+            Text(w.title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (credit != null) {
+                TextButton(
+                    onClick = {
+                        try {
+                            ctx.startActivity(
+                                android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(credit.second))
+                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        } catch (_: Exception) {
+                        }
+                    },
+                    contentPadding = PaddingValues(0.dp),
+                ) { Text("via ${credit.first}", color = Color.White.copy(alpha = 0.85f)) }
+            }
+            if (lock && pr.dimOn) {
+                Slider(
+                    value = strength,
+                    onValueChange = { strength = it },
+                    onValueChangeFinished = { pr.dimStrength = strength.toInt() },
+                    valueRange = 10f..90f,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
             when {
                 failed != null -> Text(failed!!, color = Color.White)
-                busy || raw == null -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                busy || rawId != w.id -> Box(Modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
-                else -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(onClick = { set(0) }, modifier = Modifier.weight(1f)) { Text("Home") }
-                    FilledTonalButton(onClick = { set(1) }, modifier = Modifier.weight(1f)) { Text("Lock") }
-                    Button(onClick = { set(2) }, modifier = Modifier.weight(1f)) { Text("Both") }
+                else -> Surface(
+                    shape = RoundedCornerShape(32.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        Modifier.padding(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconButton(onClick = { lock = !lock }) {
+                            Icon(
+                                Icons.Filled.Lock,
+                                contentDescription = "Preview lock screen",
+                                tint = if (lock) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        FilledTonalButton(onClick = { set(0) }, modifier = Modifier.weight(1f)) { Text("Home") }
+                        FilledTonalButton(onClick = { set(1) }, modifier = Modifier.weight(1f)) { Text("Lock") }
+                        Button(onClick = { set(2) }, modifier = Modifier.weight(1f)) { Text("Both") }
+                    }
                 }
             }
         }
@@ -567,6 +719,7 @@ fun Settings(
     var interval by remember { mutableStateOf(pr.interval) }
     var target by remember { mutableStateOf(pr.autoTarget) }
     var srcs by remember { mutableStateOf(pr.sources) }
+    var random by remember { mutableStateOf(pr.autoRandom) }
     var dim by remember { mutableStateOf(pr.dimOn) }
     var strength by remember { mutableStateOf(pr.dimStrength.toFloat()) }
     var busy by remember { mutableStateOf(false) }
@@ -636,7 +789,14 @@ fun Settings(
                     }
                 }
 
-                Text("Where the pretty things come from", style = MaterialTheme.typography.titleSmall)
+                SwitchRow("Random mode", "Ignores the list below and picks from every source, a different kind each time", random) {
+                    random = it
+                    pr.autoRandom = it
+                }
+                Text(
+                    if (random) "Where the pretty things come from (ignored while random mode is on)" else "Where the pretty things come from",
+                    style = MaterialTheme.typography.titleSmall,
+                )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val ghIds = Sources.github.map { it.id }.toSet()
                     FilterChip(
@@ -695,6 +855,29 @@ fun Settings(
                         valueRange = 10f..90f,
                     )
                 }
+
+                Text("Community", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    "Made a wallpaper you'd defend in public? Submit it. After a human approves it, " +
+                        "it appears in everyone's Community tab. Needs a free GitHub account.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FilledTonalButton(
+                    onClick = {
+                        try {
+                            ctx.startActivity(
+                                android.content.Intent(
+                                    android.content.Intent.ACTION_VIEW,
+                                    android.net.Uri.parse("https://github.com/stonecaper1-lab/chalchitra-community/issues/new?template=submit.yml"),
+                                ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        } catch (_: Exception) {
+                            Toast.makeText(ctx, "No browser found. Impressive.", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Share a wallpaper") }
 
                 Text("Updates", style = MaterialTheme.typography.titleLarge)
                 SwitchRow("Auto update", "Checks GitHub daily, downloads the new APK, verifies it, installs it", autoUp) {
@@ -792,7 +975,7 @@ private fun SwitchRow(title: String, sub: String, checked: Boolean, onChange: (B
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Saved(tick: Int, onOpen: (Wall) -> Unit) {
+fun Saved(tick: Int, onOpen: (Opened) -> Unit) {
     val ctx = LocalContext.current
     val list = remember(tick) { Prefs(ctx).favs() }
     Surface(Modifier.fillMaxSize()) {
@@ -823,7 +1006,7 @@ fun Saved(tick: Int, onOpen: (Wall) -> Unit) {
                                 .aspectRatio(9f / 16f)
                                 .clip(Arch.tile)
                                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                .clickable { onOpen(w) },
+                                .clickable { onOpen(Opened(list, i)) },
                         ) {
                             val bm by produceState<Bitmap?>(null, w.thumb) { value = Thumbs.get(w.thumb) }
                             bm?.let {

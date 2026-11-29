@@ -46,6 +46,37 @@ object Sources {
         Source("pixabay", "Pixabay", Kind.PIXABAY),
         Source("pixabay-nature", "Pixabay nature", Kind.PIXABAY, extra = "&category=nature"),
         Source("pixabay-bg", "Pixabay backgrounds", Kind.PIXABAY, extra = "&category=backgrounds"),
+        Source("bing-in", "Bing India", Kind.BING, extra = "en-IN"),
+        Source("bing-jp", "Bing Japan", Kind.BING, extra = "ja-JP"),
+        Source("bing-de", "Bing Germany", Kind.BING, extra = "de-DE"),
+        Source("bing-br", "Bing Brazil", Kind.BING, extra = "pt-BR"),
+        Source("bing-gb", "Bing UK", Kind.BING, extra = "en-GB"),
+        Source("bing-au", "Bing Australia", Kind.BING, extra = "en-AU"),
+        Source("wh-nature", "Wallhaven nature", Kind.WALLHAVEN, extra = "$WH&categories=100&q=nature&sorting=toplist&topRange=1y"),
+        Source("wh-minimal", "Wallhaven minimal", Kind.WALLHAVEN, extra = "$WH&categories=111&q=minimal&sorting=toplist&topRange=1y"),
+        Source("wh-city", "Wallhaven city", Kind.WALLHAVEN, extra = "$WH&categories=111&q=city&sorting=toplist&topRange=1y"),
+        Source("wh-abstract", "Wallhaven abstract", Kind.WALLHAVEN, extra = "$WH&categories=111&q=abstract&sorting=toplist&topRange=1y"),
+        Source("wh-space", "Wallhaven space", Kind.WALLHAVEN, extra = "$WH&categories=111&q=space&sorting=toplist&topRange=1y"),
+        Source("wh-mount", "Wallhaven mountains", Kind.WALLHAVEN, extra = "$WH&categories=100&q=mountains&sorting=toplist&topRange=1y"),
+        Source("pixabay-places", "Pixabay places", Kind.PIXABAY, extra = "&category=places"),
+        Source("pixabay-build", "Pixabay buildings", Kind.PIXABAY, extra = "&category=buildings"),
+        Source("pixabay-travel", "Pixabay travel", Kind.PIXABAY, extra = "&category=travel"),
+        Source("nasa-webb", "James Webb", Kind.NASA, "james webb telescope"),
+        Source("nasa-mars", "Mars", Kind.NASA, "mars surface"),
+        Source("nasa-aurora", "Aurora", Kind.NASA, "aurora"),
+        Source("nasa-moon", "Moon", Kind.NASA, "moon"),
+        Source("cma-flower", "Museum flowers", Kind.CLEVELAND, extra = "&q=flowers"),
+        Source("cma-impress", "Impressionism", Kind.CLEVELAND, extra = "&q=impressionism"),
+        Source("cm-night", "Commons night", Kind.COMMONS, "night"),
+        Source("cm-mount", "Commons mountains", Kind.COMMONS, "mountain"),
+        Source("cm-ocean", "Commons ocean", Kind.COMMONS, "sea"),
+        Source("cm-flower", "Commons flowers", Kind.COMMONS, "flower"),
+        Source("cm-arch", "Commons architecture", Kind.COMMONS, "architecture"),
+        Source("gh-mttomaz", "mttomaz", Kind.GITHUB, "", extra = "mttomaz/wallpapers"),
+        Source("gh-cozy", "Cozy walls", Kind.GITHUB, "", extra = "leanghok120/cozywalls"),
+        Source("gh-metafates", "Metafates", Kind.GITHUB, "", extra = "metafates/Wallpapers"),
+        Source("gh-n5za", "n5za", Kind.GITHUB, "", extra = "n5za/wallpaper"),
+        Source("gh-yukwalls", "Yukazakiri 4K", Kind.GITHUB, "", extra = "yukazakiri/wallpapers"),
         Source("gh-aes", "Aesthetic", Kind.GITHUB, "images/", extra = "D3Ext/aesthetic-wallpapers"),
         Source("gh-sc", "Scopic all", Kind.GITHUB, "", extra = "michaelScopic/Wallpapers"),
         Source("gh-sc-nature", "Scopic nature", Kind.GITHUB, "nature/", extra = "michaelScopic/Wallpapers"),
@@ -82,6 +113,17 @@ object Sources {
     )
 
     /** GitHub repo sources are grouped under one chip in the UI. */
+    /** Chip groups on the home screen, so 80 sources don't become one endless scroll. */
+    fun groupOf(k: Kind): String = when (k) {
+        Kind.BING, Kind.COMMUNITY -> "Daily"
+        Kind.WALLHAVEN, Kind.PICSUM, Kind.PIXABAY, Kind.COMMONS -> "Photos"
+        Kind.NASA, Kind.APOD -> "Space"
+        Kind.ARTIC, Kind.CLEVELAND -> "Art"
+        Kind.GITHUB -> "GitHub"
+        Kind.REDDIT -> "Reddit"
+        Kind.SEARCH -> "Search"
+    }
+
     val github: List<Source> get() = all.filter { it.kind == Kind.GITHUB }
 
     fun byId(id: String): Source = all.firstOrNull { it.id == id } ?: all[0]

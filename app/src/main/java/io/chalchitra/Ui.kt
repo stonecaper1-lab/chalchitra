@@ -8,6 +8,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -196,7 +197,7 @@ fun Home(showReddit: Boolean, hasPixabay: Boolean, onOpen: (Opened) -> Unit) {
     var srcId by rememberSaveable { mutableStateOf(Sources.all[0].id) }
     var sort by rememberSaveable { mutableStateOf(Sort.HOT) }
     val featured by produceState<List<HeroItem>?>(null) { value = Feed.featured() }
-    var lastGh by rememberSaveable { mutableStateOf("gh-aes") }
+    val lastBy = remember { mutableMapOf<String, String>() }
     var input by rememberSaveable { mutableStateOf("") }
     var query by rememberSaveable { mutableStateOf("") }
     val searching = query.isNotBlank()
@@ -299,34 +300,31 @@ fun Home(showReddit: Boolean, hasPixabay: Boolean, onOpen: (Opened) -> Unit) {
                     )
                 }
             }
-            if (!searching) LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(visible.filter { it.kind != Kind.GITHUB }, key = { it.id }) { s ->
-                    FilterChip(
-                        selected = s.id == srcId,
-                        onClick = { srcId = s.id },
-                        label = { Text(s.label) },
-                    )
-                }
-                item(key = "github-group") {
-                    FilterChip(
-                        selected = src.kind == Kind.GITHUB,
-                        onClick = { if (src.kind != Kind.GITHUB) srcId = lastGh },
-                        label = { Text("GitHub repos") },
-                    )
-                }
-            }
-            if (src.kind == Kind.GITHUB) {
+            if (!searching) {
+                val groups = visible.map { Sources.groupOf(it.kind) }.distinct()
+                val cur = Sources.groupOf(src.kind)
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    items(Sources.github, key = { it.id }) { s ->
+                    items(groups, key = { "g-$it" }) { g ->
+                        FilterChip(
+                            selected = g == cur,
+                            onClick = {
+                                if (g != cur) srcId = lastBy[g] ?: visible.first { Sources.groupOf(it.kind) == g }.id
+                            },
+                            label = { Text(g) },
+                        )
+                    }
+                }
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(visible.filter { Sources.groupOf(it.kind) == cur }, key = { it.id }) { s ->
                         FilterChip(
                             selected = s.id == srcId,
-                            onClick = { srcId = s.id; lastGh = s.id },
+                            onClick = { srcId = s.id; lastBy[cur] = s.id },
                             label = { Text(s.label) },
                         )
                     }
@@ -377,11 +375,12 @@ fun Home(showReddit: Boolean, hasPixabay: Boolean, onOpen: (Opened) -> Unit) {
                             .clickable(interactionSource = press, indication = LocalIndication.current) { onOpen(Opened(items.toList(), i)) },
                     ) {
                         val bm by produceState<Bitmap?>(null, w.thumb) { value = Thumbs.get(w.thumb) }
+                        val fade by animateFloatAsState(if (bm != null) 1f else 0f, tween(260), label = "fade")
                         bm?.let {
                             Image(
                                 bitmap = it.asImageBitmap(),
                                 contentDescription = w.title,
-                                modifier = Modifier.fillMaxSize(),
+                                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = fade },
                                 contentScale = ContentScale.Crop,
                             )
                         }
@@ -721,6 +720,7 @@ fun Settings(
     var srcs by remember { mutableStateOf(pr.sources) }
     var random by remember { mutableStateOf(pr.autoRandom) }
     var dim by remember { mutableStateOf(pr.dimOn) }
+    var themeMode by remember { mutableStateOf(pr.theme) }
     var strength by remember { mutableStateOf(pr.dimStrength.toFloat()) }
     var busy by remember { mutableStateOf(false) }
     var autoUp by remember { mutableStateOf(pr.autoUpdate) }
@@ -797,34 +797,37 @@ fun Settings(
                     if (random) "Where the pretty things come from (ignored while random mode is on)" else "Where the pretty things come from",
                     style = MaterialTheme.typography.titleSmall,
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val ghIds = Sources.github.map { it.id }.toSet()
-                    FilterChip(
-                        selected = srcs.any { it in ghIds },
-                        onClick = {
-                            val n = if (srcs.any { it in ghIds }) srcs - ghIds else srcs + ghIds
-                            if (n.isNotEmpty()) {
-                                srcs = n
-                                pr.sources = n
-                            }
-                        },
-                        label = { Text("All GitHub repos") },
-                    )
-                    Sources.all.filter {
-                        it.kind != Kind.GITHUB && (showReddit || it.kind != Kind.REDDIT) &&
-                            (pixabayKey.isNotBlank() || it.kind != Kind.PIXABAY)
-                    }.forEach { s ->
+                val eligible = Sources.all.filter {
+                    (showReddit || it.kind != Kind.REDDIT) && (pixabayKey.isNotBlank() || it.kind != Kind.PIXABAY)
+                }
+                eligible.groupBy { Sources.groupOf(it.kind) }.forEach { (group, list) ->
+                    val ids = list.map { it.id }.toSet()
+                    Text(group, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
-                            selected = s.id in srcs,
+                            selected = ids.all { it in srcs },
                             onClick = {
-                                val n = if (s.id in srcs) srcs - s.id else srcs + s.id
+                                val n = if (ids.all { it in srcs }) srcs - ids else srcs + ids
                                 if (n.isNotEmpty()) {
                                     srcs = n
                                     pr.sources = n
                                 }
                             },
-                            label = { Text(s.label) },
+                            label = { Text("All") },
                         )
+                        list.forEach { s ->
+                            FilterChip(
+                                selected = s.id in srcs,
+                                onClick = {
+                                    val n = if (s.id in srcs) srcs - s.id else srcs + s.id
+                                    if (n.isNotEmpty()) {
+                                        srcs = n
+                                        pr.sources = n
+                                    }
+                                },
+                                label = { Text(s.label) },
+                            )
+                        }
                     }
                 }
 
@@ -855,6 +858,27 @@ fun Settings(
                         valueRange = 10f..90f,
                     )
                 }
+
+                Text("Appearance", style = MaterialTheme.typography.titleLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(0 to "Puja", 1 to "Material You", 2 to "AMOLED black").forEach { (m, label) ->
+                        FilterChip(
+                            selected = themeMode == m,
+                            enabled = m != 1 || android.os.Build.VERSION.SDK_INT >= 31,
+                            onClick = {
+                                themeMode = m
+                                pr.theme = m
+                                ThemeState.mode = m
+                            },
+                            label = { Text(label) },
+                        )
+                    }
+                }
+                Text(
+                    "Puja follows your system light or dark. Material You borrows your wallpaper's colours. AMOLED is black, always.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
 
                 Text("Community", style = MaterialTheme.typography.titleLarge)
                 Text(

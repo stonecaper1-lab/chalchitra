@@ -45,6 +45,11 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("rnd", false)
         set(v) = sp.edit().putBoolean("rnd", v).apply()
 
+    /** 0 = Puja (follows system), 1 = Material You, 2 = AMOLED black. */
+    var theme: Int
+        get() = sp.getInt("th", 0)
+        set(v) = sp.edit().putInt("th", v).apply()
+
     var autoUpdate: Boolean
         get() = sp.getBoolean("au", true)
         set(v) = sp.edit().putBoolean("au", v).apply()

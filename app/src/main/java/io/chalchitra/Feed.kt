@@ -41,7 +41,7 @@ object Feed {
 
     fun load(src: Source, sort: Sort, after: String?): Page = try {
         when (src.kind) {
-            Kind.BING -> bing()
+            Kind.BING -> bing(src)
             Kind.REDDIT -> reddit(src, sort, after)
             Kind.WALLHAVEN -> wallhaven(src, after)
             Kind.PICSUM -> picsum(after)
@@ -193,9 +193,10 @@ object Feed {
         return Page(out, if (page * 40 < total) (page + 1).toString() else null)
     }
 
-    private fun bing(): Page {
+    private fun bing(src: Source): Page {
+        val mkt = src.extra.ifEmpty { "en-US" }
         val arr = JSONObject(
-            Net.text("https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=8&mkt=en-US")
+            Net.text("https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=8&mkt=$mkt")
         ).getJSONArray("images")
         val out = ArrayList<Wall>(arr.length())
         for (i in 0 until arr.length()) {

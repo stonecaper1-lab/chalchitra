@@ -41,6 +41,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -394,8 +395,8 @@ private fun Hero(items: List<HeroItem>?, onOpen: (Wall) -> Unit) {
 
 /** The chalchitra: an arched frame. Radius is a percentage so it stays a true arch at any width. */
 object Arch {
-    val tile = RoundedCornerShape(topStartPercent = 50, topEndPercent = 50, bottomStart = 16.dp, bottomEnd = 16.dp)
-    val hero = RoundedCornerShape(topStartPercent = 50, topEndPercent = 50, bottomStart = 28.dp, bottomEnd = 28.dp)
+    val tile = RoundedCornerShape(CornerSize(50), CornerSize(50), CornerSize(16.dp), CornerSize(16.dp))
+    val hero = RoundedCornerShape(CornerSize(50), CornerSize(50), CornerSize(28.dp), CornerSize(28.dp))
 }
 
 @Composable

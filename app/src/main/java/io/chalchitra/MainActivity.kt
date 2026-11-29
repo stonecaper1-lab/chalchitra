@@ -23,6 +23,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         Feed.pixabayKey = Prefs(this).pixabayKey
         Auto.ensure(this)
+        Upd.ensureJob(this)
+        Upd.checkOnOpen(this)
         setContent { ChalchitraTheme { Root() } }
     }
 }

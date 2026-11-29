@@ -2,3 +2,5 @@
 -optimizationpasses 5
 -allowaccessmodification
 -repackageclasses ''
+-keep class rikka.shizuku.** { *; }
+-keep class moe.shizuku.** { *; }

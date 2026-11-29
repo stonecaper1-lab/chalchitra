@@ -40,6 +40,22 @@ class Prefs(ctx: Context) {
         get() = sp.getInt("ds", 55)
         set(v) = sp.edit().putInt("ds", v).apply()
 
+    var autoUpdate: Boolean
+        get() = sp.getBoolean("au", true)
+        set(v) = sp.edit().putBoolean("au", v).apply()
+
+    var updateWifiOnly: Boolean
+        get() = sp.getBoolean("uw", true)
+        set(v) = sp.edit().putBoolean("uw", v).apply()
+
+    var useShizuku: Boolean
+        get() = sp.getBoolean("sz", false)
+        set(v) = sp.edit().putBoolean("sz", v).apply()
+
+    var lastUpdateCheck: Long
+        get() = sp.getLong("uc", 0L)
+        set(v) = sp.edit().putLong("uc", v).apply()
+
     private val seen: List<String>
         get() = sp.getString("seen", "")!!.split(',').filter { it.isNotEmpty() }
 

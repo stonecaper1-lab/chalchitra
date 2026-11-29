@@ -525,6 +525,11 @@ fun Settings(
     var dim by remember { mutableStateOf(pr.dimOn) }
     var strength by remember { mutableStateOf(pr.dimStrength.toFloat()) }
     var busy by remember { mutableStateOf(false) }
+    var autoUp by remember { mutableStateOf(pr.autoUpdate) }
+    var wifiOnly by remember { mutableStateOf(pr.updateWifiOnly) }
+    var shz by remember { mutableStateOf(pr.useShizuku) }
+    var updStatus by remember { mutableStateOf("Installed ${Upd.installed(ctx)}") }
+    var updBusy by remember { mutableStateOf(false) }
 
     BackHandler(onBack = onBack)
 
@@ -653,6 +658,55 @@ fun Settings(
                         valueRange = 10f..90f,
                     )
                 }
+
+                Text("Updates", style = MaterialTheme.typography.titleLarge)
+                SwitchRow("Auto update", "Checks GitHub daily, downloads the new APK, verifies it, installs it", autoUp) {
+                    autoUp = it
+                    pr.autoUpdate = it
+                    Upd.ensureJob(ctx)
+                }
+                SwitchRow("Wi-Fi only", "Your mobile data has suffered enough", wifiOnly) {
+                    wifiOnly = it
+                    pr.updateWifiOnly = it
+                    Upd.ensureJob(ctx)
+                }
+                SwitchRow("Silent install with Shizuku", "No prompts at all. Needs Shizuku running and permitted", shz) {
+                    if (it) {
+                        if (!Upd.shizukuRunning()) {
+                            Toast.makeText(ctx, "Shizuku isn't running. Start it first.", Toast.LENGTH_SHORT).show()
+                        } else {
+                            Upd.shizukuAsk()
+                            shz = true
+                            pr.useShizuku = true
+                        }
+                    } else {
+                        shz = false
+                        pr.useShizuku = false
+                    }
+                }
+                Text(updStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FilledTonalButton(
+                    enabled = !updBusy,
+                    onClick = {
+                        if (!Upd.canInstall(ctx)) {
+                            Upd.openInstallSettings(ctx)
+                            return@FilledTonalButton
+                        }
+                        updBusy = true
+                        updStatus = "Asking GitHub..."
+                        scope.launch {
+                            updStatus = withContext(Dispatchers.IO) {
+                                try {
+                                    Upd.run(ctx)
+                                } catch (e: Exception) {
+                                    e.message ?: "Update check failed."
+                                }
+                            }
+                            updBusy = false
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(if (Upd.canInstall(ctx)) "Check for updates" else "Allow installs from Chalchitra") }
 
                 Button(
                     enabled = !busy,

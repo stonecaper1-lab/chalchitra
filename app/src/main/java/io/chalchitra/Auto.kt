@@ -96,5 +96,6 @@ class AutoJob : JobService() {
 class Boot : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         Auto.ensure(ctx)
+        Upd.ensureJob(ctx)
     }
 }

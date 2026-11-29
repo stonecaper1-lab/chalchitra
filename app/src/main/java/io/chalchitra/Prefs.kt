@@ -56,6 +56,32 @@ class Prefs(ctx: Context) {
         get() = sp.getLong("uc", 0L)
         set(v) = sp.edit().putLong("uc", v).apply()
 
+    /** Saved wallpapers, newest first. Stored as a JSON array; no database for a few dozen rows. */
+    fun favs(): List<Wall> = try {
+        val a = org.json.JSONArray(sp.getString("fav", "[]"))
+        (0 until a.length()).map {
+            val o = a.getJSONObject(it)
+            Wall(o.getString("i"), o.getString("t"), o.getString("th"), o.getString("f"))
+        }
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    fun isFav(id: String) = favs().any { it.id == id }
+
+    /** Returns true if the wall is now a favourite. */
+    fun toggleFav(w: Wall): Boolean {
+        val cur = favs()
+        val now = cur.none { it.id == w.id }
+        val next = if (now) listOf(w) + cur else cur.filter { it.id != w.id }
+        val a = org.json.JSONArray()
+        next.forEach {
+            a.put(org.json.JSONObject().put("i", it.id).put("t", it.title).put("th", it.thumb).put("f", it.full))
+        }
+        sp.edit().putString("fav", a.toString()).apply()
+        return now
+    }
+
     private val seen: List<String>
         get() = sp.getString("seen", "")!!.split(',').filter { it.isNotEmpty() }
 

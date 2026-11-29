@@ -13,8 +13,10 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -43,6 +45,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -52,6 +57,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
@@ -125,28 +132,55 @@ fun Root() {
     val ctx = LocalContext.current
     val pr = remember { Prefs(ctx) }
     var detail by remember { mutableStateOf<Wall?>(null) }
-    var settings by rememberSaveable { mutableStateOf(false) }
+    var tab by rememberSaveable { mutableStateOf(0) }
     var showReddit by remember { mutableStateOf(pr.showReddit) }
     var pxKey by remember { mutableStateOf(pr.pixabayKey) }
+    var favTick by remember { mutableStateOf(0) }
 
     Box(Modifier.fillMaxSize()) {
-        Home(showReddit = showReddit, hasPixabay = pxKey.isNotBlank(), onOpen = { detail = it }, onSettings = { settings = true })
-        if (settings) {
-            Settings(
-                showReddit = showReddit,
-                onShowReddit = { showReddit = it; pr.showReddit = it },
-                pixabayKey = pxKey,
-                onPixabayKey = { pxKey = it; pr.pixabayKey = it; Feed.pixabayKey = it },
-                onBack = { settings = false },
-            )
+        Scaffold(
+            bottomBar = {
+                NavigationBar {
+                    NavigationBarItem(
+                        selected = tab == 0, onClick = { tab = 0 },
+                        icon = { Icon(Icons.Filled.Home, contentDescription = null) },
+                        label = { Text("Discover") },
+                    )
+                    NavigationBarItem(
+                        selected = tab == 1, onClick = { tab = 1; favTick++ },
+                        icon = { Icon(Icons.Filled.Favorite, contentDescription = null) },
+                        label = { Text("Saved") },
+                    )
+                    NavigationBarItem(
+                        selected = tab == 2, onClick = { tab = 2 },
+                        icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
+                        label = { Text("Settings") },
+                    )
+                }
+            },
+        ) { pad ->
+            Box(Modifier.padding(bottom = pad.calculateBottomPadding())) {
+                // Home stays composed underneath so scroll position and loaded pages survive tab switches.
+                Home(showReddit, pxKey.isNotBlank(), onOpen = { detail = it })
+                if (tab == 1) Saved(favTick, onOpen = { detail = it })
+                if (tab == 2) {
+                    Settings(
+                        showReddit = showReddit,
+                        onShowReddit = { showReddit = it; pr.showReddit = it },
+                        pixabayKey = pxKey,
+                        onPixabayKey = { pxKey = it; pr.pixabayKey = it; Feed.pixabayKey = it },
+                        onBack = { tab = 0 },
+                    )
+                }
+            }
         }
-        detail?.let { w -> Detail(w, onClose = { detail = null }) }
+        detail?.let { w -> Detail(w, onClose = { detail = null; favTick++ }) }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Home(showReddit: Boolean, hasPixabay: Boolean, onOpen: (Wall) -> Unit, onSettings: () -> Unit) {
+fun Home(showReddit: Boolean, hasPixabay: Boolean, onOpen: (Wall) -> Unit) {
     var srcId by rememberSaveable { mutableStateOf(Sources.all[0].id) }
     var sort by rememberSaveable { mutableStateOf(Sort.HOT) }
     val featured by produceState<List<HeroItem>?>(null) { value = Feed.featured() }
@@ -210,16 +244,8 @@ fun Home(showReddit: Boolean, hasPixabay: Boolean, onOpen: (Wall) -> Unit, onSet
     }
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Chalchitra") },
-                actions = {
-                    IconButton(onClick = onSettings) {
-                        Icon(Icons.Filled.Settings, contentDescription = "Settings, for the control freaks")
-                    }
-                },
-            )
-        },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = { TopAppBar(title = { Text("Chalchitra", style = MaterialTheme.typography.headlineMedium) }) },
     ) { pad ->
         Column(Modifier.padding(pad)) {
             LazyRow(
@@ -292,7 +318,7 @@ fun Home(showReddit: Boolean, hasPixabay: Boolean, onOpen: (Wall) -> Unit, onSet
                         Modifier
                             .graphicsLayer { scaleX = scale; scaleY = scale }
                             .aspectRatio(9f / 16f)
-                            .clip(RoundedCornerShape(24.dp))
+                            .clip(Arch.tile)
                             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                             .clickable(interactionSource = press, indication = LocalIndication.current) { onOpen(w) },
                     ) {
@@ -350,7 +376,7 @@ private fun Hero(items: List<HeroItem>?, onOpen: (Wall) -> Unit) {
                 Modifier
                     .fillMaxWidth()
                     .height(420.dp)
-                    .clip(RoundedCornerShape(32.dp))
+                    .clip(Arch.hero)
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                 contentAlignment = Alignment.Center,
             ) { CircularProgressIndicator() }
@@ -366,6 +392,12 @@ private fun Hero(items: List<HeroItem>?, onOpen: (Wall) -> Unit) {
     }
 }
 
+/** The chalchitra: an arched frame. Radius is a percentage so it stays a true arch at any width. */
+object Arch {
+    val tile = RoundedCornerShape(topStartPercent = 50, topEndPercent = 50, bottomStart = 16.dp, bottomEnd = 16.dp)
+    val hero = RoundedCornerShape(topStartPercent = 50, topEndPercent = 50, bottomStart = 28.dp, bottomEnd = 28.dp)
+}
+
 @Composable
 private fun HeroCard(item: HeroItem, onOpen: (Wall) -> Unit) {
     val w = item.w
@@ -375,8 +407,9 @@ private fun HeroCard(item: HeroItem, onOpen: (Wall) -> Unit) {
         Modifier
             .fillMaxWidth()
             .height(420.dp)
-            .clip(RoundedCornerShape(32.dp))
+            .clip(Arch.hero)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .border(1.5.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.6f), Arch.hero)
             .clickable { onOpen(w) },
     ) {
         bm?.let {
@@ -414,6 +447,7 @@ fun Detail(w: Wall, onClose: () -> Unit) {
     var raw by remember { mutableStateOf<Bitmap?>(null) }
     var failed by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var fav by remember { mutableStateOf(pr.isFav(w.id)) }
     val thumb by produceState<Bitmap?>(null, w.thumb) { value = Thumbs.get(w.thumb) }
 
     BackHandler(onBack = onClose)
@@ -476,6 +510,16 @@ fun Detail(w: Wall, onClose: () -> Unit) {
         IconButton(onClick = onClose, modifier = Modifier.statusBarsPadding().padding(4.dp)) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
         }
+        IconButton(
+            onClick = { fav = pr.toggleFav(w) },
+            modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(4.dp),
+        ) {
+            Icon(
+                if (fav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                contentDescription = if (fav) "Remove from saved" else "Save",
+                tint = if (fav) Color(0xFFFFB4A8) else Color.White,
+            )
+        }
         Column(
             Modifier
                 .align(Alignment.BottomCenter)
@@ -535,16 +579,8 @@ fun Settings(
 
     Surface(Modifier.fillMaxSize()) {
         Scaffold(
-            topBar = {
-                TopAppBar(
-                    title = { Text("Settings") },
-                    navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                        }
-                    },
-                )
-            },
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            topBar = { TopAppBar(title = { Text("Settings", style = MaterialTheme.typography.headlineMedium) }) },
         ) { pad ->
             Column(
                 Modifier
@@ -750,5 +786,57 @@ private fun SwitchRow(title: String, sub: String, checked: Boolean, onChange: (B
             Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun Saved(tick: Int, onOpen: (Wall) -> Unit) {
+    val ctx = LocalContext.current
+    val list = remember(tick) { Prefs(ctx).favs() }
+    Surface(Modifier.fillMaxSize()) {
+        Scaffold(
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            topBar = { TopAppBar(title = { Text("Saved", style = MaterialTheme.typography.headlineMedium) }) },
+        ) { pad ->
+            if (list.isEmpty()) {
+                Box(Modifier.padding(pad).fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+                    Text(
+                        "Nothing saved. Tap the heart on a wallpaper you'd defend in public.",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(3),
+                    modifier = Modifier.padding(pad).fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(list.size, key = { list[it].id }) { i ->
+                        val w = list[i]
+                        Box(
+                            Modifier
+                                .aspectRatio(9f / 16f)
+                                .clip(Arch.tile)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .clickable { onOpen(w) },
+                        ) {
+                            val bm by produceState<Bitmap?>(null, w.thumb) { value = Thumbs.get(w.thumb) }
+                            bm?.let {
+                                Image(
+                                    bitmap = it.asImageBitmap(),
+                                    contentDescription = w.title,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = ContentScale.Crop,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

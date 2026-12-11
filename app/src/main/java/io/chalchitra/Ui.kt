@@ -512,6 +512,7 @@ private fun creditFor(w: Wall): Pair<String, String>? = when {
     w.id.startsWith("px") -> "Pixabay" to "https://pixabay.com/images/id-${w.id.removePrefix("px")}/"
     w.id.startsWith("ns") -> "NASA" to "https://images.nasa.gov/details/${w.id.removePrefix("ns")}"
     w.id.startsWith("ar") -> "Art Institute of Chicago" to "https://www.artic.edu/artworks/${w.id.removePrefix("ar")}"
+    w.id.startsWith("ms") && w.id.contains("|") -> "@${w.id.substringAfter('|')}" to "https://mastodon.social/@${w.id.substringAfter('|')}"
     w.id.startsWith("cm") -> "Wikimedia Commons" to "https://commons.wikimedia.org/?curid=${w.id.removePrefix("cm")}"
     else -> null
 }

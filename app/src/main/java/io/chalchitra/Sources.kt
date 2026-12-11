@@ -1,6 +1,6 @@
 package io.chalchitra
 
-enum class Kind { REDDIT, BING, WALLHAVEN, PICSUM, APOD, ARTIC, GITHUB, PIXABAY, NASA, CLEVELAND, COMMONS, SEARCH, COMMUNITY }
+enum class Kind { REDDIT, BING, WALLHAVEN, PICSUM, APOD, ARTIC, GITHUB, PIXABAY, NASA, CLEVELAND, COMMONS, SEARCH, COMMUNITY, MASTODON }
 
 enum class Sort(val label: String) {
     HOT("Hot"),
@@ -77,6 +77,11 @@ object Sources {
         Source("gh-metafates", "Metafates", Kind.GITHUB, "", extra = "metafates/Wallpapers"),
         Source("gh-n5za", "n5za", Kind.GITHUB, "", extra = "n5za/wallpaper"),
         Source("gh-yukwalls", "Yukazakiri 4K", Kind.GITHUB, "", extra = "yukazakiri/wallpapers"),
+        Source("ms-wall", "#wallpaper", Kind.MASTODON, "wallpaper"),
+        Source("ms-phone", "#phonewallpaper", Kind.MASTODON, "phonewallpaper"),
+        Source("ms-mobile", "#mobilewallpaper", Kind.MASTODON, "mobilewallpaper"),
+        Source("ms-amoled", "#amoled", Kind.MASTODON, "amoled"),
+        Source("ms-dark", "#darkwallpaper", Kind.MASTODON, "darkwallpaper"),
         Source("gh-aes", "Aesthetic", Kind.GITHUB, "images/", extra = "D3Ext/aesthetic-wallpapers"),
         Source("gh-sc", "Scopic all", Kind.GITHUB, "", extra = "michaelScopic/Wallpapers"),
         Source("gh-sc-nature", "Scopic nature", Kind.GITHUB, "nature/", extra = "michaelScopic/Wallpapers"),
@@ -120,6 +125,7 @@ object Sources {
         Kind.NASA, Kind.APOD -> "Space"
         Kind.ARTIC, Kind.CLEVELAND -> "Art"
         Kind.GITHUB -> "GitHub"
+        Kind.MASTODON -> "Fediverse"
         Kind.REDDIT -> "Reddit"
         Kind.SEARCH -> "Search"
     }

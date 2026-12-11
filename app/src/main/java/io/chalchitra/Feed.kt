@@ -53,6 +53,7 @@ object Feed {
             Kind.CLEVELAND -> cleveland(src, after)
             Kind.COMMONS -> commons(src, after)
             Kind.SEARCH -> search(src.sub, after)
+            Kind.MASTODON -> mastodon(src, after)
         }
     } catch (e: JSONException) {
         throw IOException("${src.label} sent something unreadable. Try another source.")
@@ -253,6 +254,43 @@ object Feed {
         }
         // Random sample every call, so there is always "more".
         return Page(out, "more")
+    }
+
+    private val htmlTag = Regex("<[^>]*>")
+
+    /**
+     * Public hashtag timeline on mastodon.social. No key, no account. It is the open-web cousin of
+     * "wallpaper accounts on Twitter": same kind of posts, none of the paywall. Cursor is the last status id.
+     */
+    private fun mastodon(src: Source, after: String?): Page {
+        val tag = URLEncoder.encode(src.sub, "UTF-8")
+        val url = "https://mastodon.social/api/v1/timelines/tag/$tag?only_media=true&limit=40" +
+            (if (after != null) "&max_id=$after" else "")
+        val arr = org.json.JSONArray(Net.text(url))
+        val out = ArrayList<Wall>()
+        var last: String? = null
+        for (i in 0 until arr.length()) {
+            val st = arr.getJSONObject(i)
+            last = st.getString("id")
+            if (st.optBoolean("sensitive", false)) continue
+            val acct = st.optJSONObject("account")?.optString("acct").orEmpty()
+            val media = st.optJSONArray("media_attachments") ?: continue
+            for (m in 0 until media.length()) {
+                val a = media.getJSONObject(m)
+                if (a.optString("type") != "image") continue
+                val o = a.optJSONObject("meta")?.optJSONObject("original")
+                val w = o?.optInt("width", 0) ?: 0
+                val h = o?.optInt("height", 0) ?: 0
+                if (w > 0 && h > 0 && h < w * 0.75) continue
+                val full = a.optString("url")
+                val thumb = a.optString("preview_url").ifEmpty { full }
+                if (full.isEmpty()) continue
+                val text = htmlTag.replace(st.optString("content"), " ").replace(Regex("\\s+"), " ").trim().take(60)
+                out += Wall("ms${a.getString("id")}|$acct", if (text.isEmpty()) "@$acct" else text, thumb, full)
+                break
+            }
+        }
+        return Page(out, if (arr.length() > 0 && (last?.length ?: 0) > 0) last else null)
     }
 
     /** Words people can tap instead of typing. */

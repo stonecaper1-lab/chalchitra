@@ -281,11 +281,25 @@ fun Home(showReddit: Boolean, hasPixabay: Boolean, onOpen: (Opened) -> Unit) {
 
     BackHandler(enabled = open != null && !searching) { open = null }
 
-    val bar = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
     Scaffold(
-        modifier = Modifier.nestedScroll(bar.nestedScrollConnection),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = { LargeTopAppBar(title = { Text("Chalchitra") }, scrollBehavior = bar) },
+        topBar = {
+            TopAppBar(
+                title = { Text("Chalchitra", style = MaterialTheme.typography.titleLarge) },
+                actions = {
+                    IconButton(onClick = {
+                        searchOpen = !searchOpen
+                        if (!searchOpen) { input = ""; query = "" }
+                    }) {
+                        Icon(
+                            if (searchOpen) Icons.Filled.Close else Icons.Filled.Search,
+                            contentDescription = if (searchOpen) "Close search" else "Search",
+                        )
+                    }
+                },
+            )
+        },
     ) { pad ->
         Column(Modifier.padding(pad)) {
             val focus = androidx.compose.ui.platform.LocalFocusManager.current
@@ -294,7 +308,7 @@ fun Home(showReddit: Boolean, hasPixabay: Boolean, onOpen: (Opened) -> Unit) {
                 query = t.trim().removePrefix("#").trim()
                 focus.clearFocus()
             }
-            OutlinedTextField(
+            if (searchOpen || searching) OutlinedTextField(
                 value = input,
                 onValueChange = { input = it },
                 placeholder = { Text("Search, or try #sunset") },
@@ -312,7 +326,7 @@ fun Home(showReddit: Boolean, hasPixabay: Boolean, onOpen: (Opened) -> Unit) {
                 keyboardActions = KeyboardActions(onSearch = { go(input) }),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             )
-            if (level0 || searching) LazyRow(
+            if (searchOpen || searching) LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -451,13 +465,7 @@ private fun Hero(items: List<HeroItem>?, onOpen: (Wall) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
         Text(
             "Featured",
-            style = MaterialTheme.typography.headlineSmall,
-            modifier = Modifier.padding(bottom = 4.dp),
-        )
-        Text(
-            "A mixed bag, picked by an algorithm with opinions",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.padding(bottom = 12.dp),
         )
         if (items == null) {
@@ -483,8 +491,8 @@ private fun Hero(items: List<HeroItem>?, onOpen: (Wall) -> Unit) {
 
 /** The chalchitra: an arched frame. Radius is a percentage so it stays a true arch at any width. */
 object Arch {
-    val tile = RoundedCornerShape(CornerSize(50), CornerSize(50), CornerSize(16.dp), CornerSize(16.dp))
-    val hero = RoundedCornerShape(CornerSize(50), CornerSize(50), CornerSize(28.dp), CornerSize(28.dp))
+    val tile = RoundedCornerShape(20.dp)
+    val hero = RoundedCornerShape(28.dp)
 }
 
 @Composable
@@ -498,7 +506,6 @@ private fun HeroCard(item: HeroItem, onOpen: (Wall) -> Unit) {
             .height(420.dp)
             .clip(Arch.hero)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .border(1.5.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.6f), Arch.hero)
             .clickable { onOpen(w) },
     ) {
         bm?.let {
@@ -637,7 +644,12 @@ fun DetailPager(o: Opened, onClose: () -> Unit) {
             val pw = o.list[i]
             val thumb by produceState<Bitmap?>(null, pw.thumb) { value = Thumbs.get(pw.thumb) }
             val shown = if (rawId == pw.id) raw else thumb
-            Box(Modifier.fillMaxSize()) {
+            Box(
+                Modifier.fillMaxSize().clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                ) { preview = (preview + 1) % 3 },
+            ) {
                 shown?.let {
                     Image(
                         bitmap = remember(it) { it.asImageBitmap() },
@@ -675,6 +687,19 @@ fun DetailPager(o: Opened, onClose: () -> Unit) {
                     }
                     Spacer(Modifier.height(24.dp))
                 }
+            }
+        }
+        if (preview != 0) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = Color.Black.copy(alpha = 0.45f),
+                modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 12.dp),
+            ) {
+                Text(
+                    if (preview == 1) "Lock screen" else "Home screen",
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
             }
         }
         IconButton(onClick = onClose, modifier = Modifier.statusBarsPadding().padding(4.dp)) {
@@ -718,14 +743,6 @@ fun DetailPager(o: Opened, onClose: () -> Unit) {
                     contentPadding = PaddingValues(0.dp),
                 ) { Text("via ${credit.first}", color = Color.White.copy(alpha = 0.85f)) }
             }
-            val swatches = remember(rawId) { raw?.takeIf { rawId == w.id }?.let { palette(it) } ?: emptyList() }
-            if (swatches.isNotEmpty()) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    swatches.forEach {
-                        Box(Modifier.size(24.dp).clip(CircleShape).background(Color(it)).border(1.dp, Color.White.copy(alpha = 0.4f), CircleShape))
-                    }
-                }
-            }
             Spacer(Modifier.height(8.dp))
             when {
                 failed != null -> Text(failed!!, color = Color.White)
@@ -733,13 +750,11 @@ fun DetailPager(o: Opened, onClose: () -> Unit) {
                     CircularProgressIndicator()
                 }
                 else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("Plain", "Lock", "Home").forEachIndexed { i, l ->
-                            FilterChip(selected = preview == i, onClick = { preview = i }, label = { Text(l) })
-                        }
+                    if (preview == 0) {
+                        Text("Tap the picture to preview it on lock and home", color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall)
                     }
-                    Button(onClick = { sheet = true }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                        Text("Set wallpaper")
+                    FilledTonalButton(onClick = { sheet = true }, modifier = Modifier.fillMaxWidth().height(56.dp)) {
+                        Text("Set wallpaper", style = MaterialTheme.typography.titleMedium)
                     }
                 }
             }
@@ -1129,33 +1144,22 @@ private fun CategoryCard(group: String, cover: Source, onClick: () -> Unit) {
     Box(
         Modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
-            .aspectRatio(1f)
-            .clip(RoundedCornerShape(28.dp))
+            .aspectRatio(3f / 4f)
+            .clip(RoundedCornerShape(24.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .clickable(interactionSource = press, indication = LocalIndication.current, onClick = onClick),
     ) {
-        Column(Modifier.fillMaxSize().graphicsLayer { alpha = fade }) {
-            for (r in 0..1) {
-                Row(Modifier.weight(1f)) {
-                    for (c in 0..1) {
-                        val b = pics.getOrNull(r * 2 + c)
-                        Box(Modifier.weight(1f).fillMaxSize()) {
-                            if (b != null) {
-                                Image(
-                                    bitmap = b.asImageBitmap(),
-                                    contentDescription = null,
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentScale = ContentScale.Crop,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+        pics.firstOrNull()?.let {
+            Image(
+                bitmap = remember(it) { it.asImageBitmap() },
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = fade },
+                contentScale = ContentScale.Crop,
+            )
         }
         Box(
             Modifier.fillMaxSize().background(
-                Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.65f)), startY = 120f),
+                Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f)), startY = 200f),
             ),
         )
         Text(

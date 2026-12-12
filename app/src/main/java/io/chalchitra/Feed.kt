@@ -295,7 +295,7 @@ object Feed {
 
     /** Words people can tap instead of typing. */
     val hashtags = listOf(
-        "nature", "dark", "minimal", "space", "mountains", "ocean", "sunset", "city",
+        "amoled", "nature", "dark", "minimal", "space", "mountains", "ocean", "sunset", "city",
         "flowers", "abstract", "anime", "forest", "neon", "architecture", "texture", "sky",
     )
 

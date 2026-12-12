@@ -98,12 +98,26 @@ private val DarkScheme = darkColorScheme(
     outlineVariant = Color(0xFF534340),
 )
 
-/** Serif headings (system Noto Serif) for a printed-poster feel; no font files shipped. */
+/** Google Sans on Pixels, the plain system sans everywhere else. No font files shipped. */
+private val Sans = FontFamily(android.graphics.Typeface.create("google-sans", android.graphics.Typeface.NORMAL))
+
 private val Type = Typography().let { t ->
     t.copy(
-        headlineSmall = t.headlineSmall.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.SemiBold),
-        titleLarge = t.titleLarge.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold),
-        titleMedium = t.titleMedium.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.SemiBold),
+        displayLarge = t.displayLarge.copy(fontFamily = Sans),
+        displayMedium = t.displayMedium.copy(fontFamily = Sans),
+        displaySmall = t.displaySmall.copy(fontFamily = Sans),
+        headlineLarge = t.headlineLarge.copy(fontFamily = Sans),
+        headlineMedium = t.headlineMedium.copy(fontFamily = Sans),
+        headlineSmall = t.headlineSmall.copy(fontFamily = Sans),
+        titleLarge = t.titleLarge.copy(fontFamily = Sans, fontWeight = FontWeight.Medium),
+        titleMedium = t.titleMedium.copy(fontFamily = Sans, fontWeight = FontWeight.Medium),
+        titleSmall = t.titleSmall.copy(fontFamily = Sans, fontWeight = FontWeight.Medium),
+        bodyLarge = t.bodyLarge.copy(fontFamily = Sans),
+        bodyMedium = t.bodyMedium.copy(fontFamily = Sans),
+        bodySmall = t.bodySmall.copy(fontFamily = Sans),
+        labelLarge = t.labelLarge.copy(fontFamily = Sans),
+        labelMedium = t.labelMedium.copy(fontFamily = Sans),
+        labelSmall = t.labelSmall.copy(fontFamily = Sans),
     )
 }
 
@@ -136,11 +150,11 @@ fun ChalchitraTheme(content: @Composable () -> Unit) {
     }
     // Big arched-feeling corners everywhere.
     val shapes = Shapes(
-        extraSmall = RoundedCornerShape(12.dp),
-        small = RoundedCornerShape(16.dp),
-        medium = RoundedCornerShape(24.dp),
-        large = RoundedCornerShape(32.dp),
-        extraLarge = RoundedCornerShape(40.dp),
+        extraSmall = RoundedCornerShape(16.dp),
+        small = RoundedCornerShape(20.dp),
+        medium = RoundedCornerShape(28.dp),
+        large = RoundedCornerShape(36.dp),
+        extraLarge = RoundedCornerShape(48.dp),
     )
     MaterialTheme(
         colorScheme = scheme,

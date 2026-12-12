@@ -29,7 +29,7 @@ object Sources {
         Source("bing", "Bing daily", Kind.BING),
         Source("community", "Community", Kind.COMMUNITY, "walls/", extra = "stonecaper1-lab/chalchitra-community"),
         Source("wh", "Wallhaven", Kind.WALLHAVEN, extra = "$WH&categories=111&sorting=toplist&topRange=1M"),
-        Source("wh-dark", "Wallhaven dark", Kind.WALLHAVEN, extra = "$WH&categories=111&colors=000000&sorting=toplist&topRange=1y"),
+        Source("wh-dark", "Pure black", Kind.WALLHAVEN, extra = "$WH&categories=111&colors=000000&sorting=toplist&topRange=1y"),
         Source("wh-anime", "Wallhaven anime", Kind.WALLHAVEN, extra = "$WH&categories=010&sorting=toplist&topRange=1M"),
         Source("picsum", "Photos", Kind.PICSUM),
         Source("apod", "NASA APOD", Kind.APOD),
@@ -77,6 +77,13 @@ object Sources {
         Source("gh-metafates", "Metafates", Kind.GITHUB, "", extra = "metafates/Wallpapers"),
         Source("gh-n5za", "n5za", Kind.GITHUB, "", extra = "n5za/wallpaper"),
         Source("gh-yukwalls", "Yukazakiri 4K", Kind.GITHUB, "", extra = "yukazakiri/wallpapers"),
+        Source("amoled-tag", "AMOLED tag", Kind.WALLHAVEN, extra = "$WH&categories=111&q=amoled&sorting=toplist&topRange=1y"),
+        Source("amoled-min", "Black minimal", Kind.WALLHAVEN, extra = "$WH&categories=111&q=minimal&colors=000000&sorting=toplist&topRange=1y"),
+        Source("amoled-space", "Black space", Kind.WALLHAVEN, extra = "$WH&categories=111&q=space&colors=000000&sorting=toplist&topRange=1y"),
+        Source("amoled-nature", "Black nature", Kind.WALLHAVEN, extra = "$WH&categories=111&q=nature&colors=000000&sorting=toplist&topRange=1y"),
+        Source("amoled-abs", "Black abstract", Kind.WALLHAVEN, extra = "$WH&categories=111&q=abstract&colors=000000&sorting=toplist&topRange=1y"),
+        Source("amoled-neon", "Black neon", Kind.WALLHAVEN, extra = "$WH&categories=111&q=neon&colors=000000&sorting=toplist&topRange=1y"),
+        Source("amoled-anime", "Black anime", Kind.WALLHAVEN, extra = "$WH&categories=010&colors=000000&sorting=toplist&topRange=1y"),
         Source("ms-wall", "#wallpaper", Kind.MASTODON, "wallpaper"),
         Source("ms-phone", "#phonewallpaper", Kind.MASTODON, "phonewallpaper"),
         Source("ms-mobile", "#mobilewallpaper", Kind.MASTODON, "mobilewallpaper"),
@@ -119,7 +126,13 @@ object Sources {
 
     /** GitHub repo sources are grouped under one chip in the UI. */
     /** Chip groups on the home screen, so 80 sources don't become one endless scroll. */
-    fun groupOf(k: Kind): String = when (k) {
+    private val amoledIds = setOf("wh-dark", "ms-amoled", "ms-dark", "Amoledbackgrounds")
+
+    /** AMOLED gets its own group so the black stuff is one tap away. */
+    fun groupOf(s: Source): String =
+        if (s.id.startsWith("amoled-") || s.id in amoledIds) "AMOLED" else groupOfKind(s.kind)
+
+    fun groupOfKind(k: Kind): String = when (k) {
         Kind.BING, Kind.COMMUNITY -> "Daily"
         Kind.WALLHAVEN, Kind.PICSUM, Kind.PIXABAY, Kind.COMMONS -> "Photos"
         Kind.NASA, Kind.APOD -> "Space"

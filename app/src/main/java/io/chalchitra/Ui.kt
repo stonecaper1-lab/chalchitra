@@ -14,6 +14,14 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -74,7 +82,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -187,7 +198,13 @@ fun Root() {
                 }
             }
         }
-        detail?.let { o -> DetailPager(o, onClose = { detail = null; favTick++ }) }
+        detail?.let { o ->
+            val vis = remember(o) { MutableTransitionState(false).apply { targetState = true } }
+            AnimatedVisibility(
+                visibleState = vis,
+                enter = fadeIn(tween(200)) + scaleIn(initialScale = 0.92f, animationSpec = spring(Spring.DampingRatioLowBouncy, Spring.StiffnessMediumLow)),
+            ) { DetailPager(o, onClose = { detail = null; favTick++ }) }
+        }
     }
 }
 
@@ -200,7 +217,9 @@ fun Home(showReddit: Boolean, hasPixabay: Boolean, onOpen: (Opened) -> Unit) {
     val lastBy = remember { mutableMapOf<String, String>() }
     var input by rememberSaveable { mutableStateOf("") }
     var query by rememberSaveable { mutableStateOf("") }
+    var open by rememberSaveable { mutableStateOf<String?>(null) }
     val searching = query.isNotBlank()
+    val level0 = open == null && !searching
     val src = if (searching) Source("search", "Search", Kind.SEARCH, query.trim()) else Sources.byId(srcId)
     val visible = remember(showReddit, hasPixabay) {
         Sources.all.filter { (showReddit || it.kind != Kind.REDDIT) && (hasPixabay || it.kind != Kind.PIXABAY) }
@@ -249,19 +268,23 @@ fun Home(showReddit: Boolean, hasPixabay: Boolean, onOpen: (Opened) -> Unit) {
         }
     }
 
-    LaunchedEffect(srcId, sort, query) {
+    LaunchedEffect(srcId, sort, query, open) {
         gen[0]++
         items.clear()
         after = null
         end = false
         error = null
         loading = false
-        more()
+        if (open != null || query.isNotBlank()) more()
     }
 
+    BackHandler(enabled = open != null && !searching) { open = null }
+
+    val bar = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
+        modifier = Modifier.nestedScroll(bar.nestedScrollConnection),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = { TopAppBar(title = { Text("Chalchitra", style = MaterialTheme.typography.headlineMedium) }) },
+        topBar = { LargeTopAppBar(title = { Text("Chalchitra") }, scrollBehavior = bar) },
     ) { pad ->
         Column(Modifier.padding(pad)) {
             val focus = androidx.compose.ui.platform.LocalFocusManager.current
@@ -288,7 +311,7 @@ fun Home(showReddit: Boolean, hasPixabay: Boolean, onOpen: (Opened) -> Unit) {
                 keyboardActions = KeyboardActions(onSearch = { go(input) }),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             )
-            LazyRow(
+            if (level0 || searching) LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -300,31 +323,22 @@ fun Home(showReddit: Boolean, hasPixabay: Boolean, onOpen: (Opened) -> Unit) {
                     )
                 }
             }
-            if (!searching) {
-                val groups = visible.map { Sources.groupOf(it.kind) }.distinct()
-                val cur = Sources.groupOf(src.kind)
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(groups, key = { "g-$it" }) { g ->
-                        FilterChip(
-                            selected = g == cur,
-                            onClick = {
-                                if (g != cur) srcId = lastBy[g] ?: visible.first { Sources.groupOf(it.kind) == g }.id
-                            },
-                            label = { Text(g) },
-                        )
+            val openG = open
+            if (!searching && openG != null) {
+                Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { open = null }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to categories")
                     }
+                    Text(openG, style = MaterialTheme.typography.titleLarge)
                 }
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    items(visible.filter { Sources.groupOf(it.kind) == cur }, key = { it.id }) { s ->
+                    items(visible.filter { Sources.groupOf(it) == openG }, key = { it.id }) { s ->
                         FilterChip(
                             selected = s.id == srcId,
-                            onClick = { srcId = s.id; lastBy[cur] = s.id },
+                            onClick = { srcId = s.id; lastBy[openG] = s.id },
                             label = { Text(s.label) },
                         )
                     }
@@ -345,19 +359,28 @@ fun Home(showReddit: Boolean, hasPixabay: Boolean, onOpen: (Opened) -> Unit) {
                 }
             }
             LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
+                columns = GridCells.Fixed(6),
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (!searching) item(span = { GridItemSpan(maxLineSpan) }, key = "hero") {
+                if (level0) item(span = { GridItemSpan(maxLineSpan) }, key = "hero") {
                     Hero(featured) { w ->
                         val l = featured?.map { it.w } ?: listOf(w)
                         onOpen(Opened(l, l.indexOfFirst { it.id == w.id }.coerceAtLeast(0)))
                     }
                 }
-                itemsIndexed(items, key = { _, w -> w.id }) { i, w ->
+                if (level0) {
+                    val groups = visible.map { Sources.groupOf(it) }.distinct()
+                    items(groups, key = { "cat-$it" }, span = { GridItemSpan(3) }) { g ->
+                        CategoryCard(g, visible.first { Sources.groupOf(it) == g }) {
+                            srcId = lastBy[g] ?: visible.first { Sources.groupOf(it) == g }.id
+                            open = g
+                        }
+                    }
+                }
+                itemsIndexed(items, key = { _, w -> w.id }, span = { _, _ -> GridItemSpan(2) }) { i, w ->
                     if (i >= items.size - 6) LaunchedEffect(items.size) { more() }
                     val press = remember { MutableInteractionSource() }
                     val pressed by press.collectIsPressedAsState()
@@ -386,7 +409,7 @@ fun Home(showReddit: Boolean, hasPixabay: Boolean, onOpen: (Opened) -> Unit) {
                         }
                     }
                 }
-                if (!loading && error == null && items.isEmpty() && (searching || end)) {
+                if (!level0 && !loading && error == null && items.isEmpty() && (searching || end)) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Text(
                             if (searching) "Nothing for \"${query}\". Try a shorter word, or a hashtag."
@@ -517,6 +540,7 @@ private fun creditFor(w: Wall): Pair<String, String>? = when {
     else -> null
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DetailPager(o: Opened, onClose: () -> Unit) {
     val ctx = LocalContext.current
@@ -530,7 +554,9 @@ fun DetailPager(o: Opened, onClose: () -> Unit) {
     var failed by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var favs by remember { mutableStateOf(pr.favs().map { it.id }.toSet()) }
-    var lock by remember { mutableStateOf(false) }
+    var preview by remember { mutableStateOf(0) }
+    var sheet by remember { mutableStateOf(false) }
+    val lock = preview == 1
     var strength by remember { mutableStateOf(pr.dimStrength.toFloat()) }
     val clock = remember {
         val d = java.util.Date()
@@ -584,6 +610,28 @@ fun DetailPager(o: Opened, onClose: () -> Unit) {
     val credit = creditFor(w)
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
+        if (sheet) ModalBottomSheet(onDismissRequest = { sheet = false }) {
+            Column(
+                Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text("Set as", style = MaterialTheme.typography.titleLarge)
+                listOf(0 to "Home screen", 1 to "Lock screen", 2 to "Home and lock screen").forEach { (t, l) ->
+                    TextButton(onClick = { sheet = false; set(t) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(l, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Start, style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+                if (pr.dimOn) {
+                    Text("Status bar dim", style = MaterialTheme.typography.labelLarge)
+                    Slider(
+                        value = strength,
+                        onValueChange = { strength = it },
+                        onValueChangeFinished = { pr.dimStrength = strength.toInt() },
+                        valueRange = 10f..90f,
+                    )
+                }
+            }
+        }
         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = 0) { i ->
             val pw = o.list[i]
             val thumb by produceState<Bitmap?>(null, pw.thumb) { value = Thumbs.get(pw.thumb) }
@@ -614,6 +662,18 @@ fun DetailPager(o: Opened, onClose: () -> Unit) {
             ) {
                 Text(clock.first, color = Color.White, fontSize = 76.sp, fontWeight = FontWeight.Light)
                 Text(clock.second, color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.titleMedium)
+            }
+        }
+        if (preview == 2) {
+            Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 20.dp, vertical = 64.dp)) {
+                Box(Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(28.dp)).background(Color.White.copy(alpha = 0.25f)))
+                Spacer(Modifier.height(28.dp))
+                repeat(4) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        repeat(4) { Box(Modifier.size(56.dp).clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.28f))) }
+                    }
+                    Spacer(Modifier.height(24.dp))
+                }
             }
         }
         IconButton(onClick = onClose, modifier = Modifier.statusBarsPadding().padding(4.dp)) {
@@ -657,13 +717,13 @@ fun DetailPager(o: Opened, onClose: () -> Unit) {
                     contentPadding = PaddingValues(0.dp),
                 ) { Text("via ${credit.first}", color = Color.White.copy(alpha = 0.85f)) }
             }
-            if (lock && pr.dimOn) {
-                Slider(
-                    value = strength,
-                    onValueChange = { strength = it },
-                    onValueChangeFinished = { pr.dimStrength = strength.toInt() },
-                    valueRange = 10f..90f,
-                )
+            val swatches = remember(rawId) { raw?.takeIf { rawId == w.id }?.let { palette(it) } ?: emptyList() }
+            if (swatches.isNotEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    swatches.forEach {
+                        Box(Modifier.size(24.dp).clip(CircleShape).background(Color(it)).border(1.dp, Color.White.copy(alpha = 0.4f), CircleShape))
+                    }
+                }
             }
             Spacer(Modifier.height(8.dp))
             when {
@@ -671,26 +731,14 @@ fun DetailPager(o: Opened, onClose: () -> Unit) {
                 busy || rawId != w.id -> Box(Modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
-                else -> Surface(
-                    shape = RoundedCornerShape(32.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        Modifier.padding(6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        IconButton(onClick = { lock = !lock }) {
-                            Icon(
-                                Icons.Filled.Lock,
-                                contentDescription = "Preview lock screen",
-                                tint = if (lock) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("Plain", "Lock", "Home").forEachIndexed { i, l ->
+                            FilterChip(selected = preview == i, onClick = { preview = i }, label = { Text(l) })
                         }
-                        FilledTonalButton(onClick = { set(0) }, modifier = Modifier.weight(1f)) { Text("Home") }
-                        FilledTonalButton(onClick = { set(1) }, modifier = Modifier.weight(1f)) { Text("Lock") }
-                        Button(onClick = { set(2) }, modifier = Modifier.weight(1f)) { Text("Both") }
+                    }
+                    Button(onClick = { sheet = true }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                        Text("Set wallpaper")
                     }
                 }
             }
@@ -733,9 +781,11 @@ fun Settings(
     BackHandler(onBack = onBack)
 
     Surface(Modifier.fillMaxSize()) {
+        val bar = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
         Scaffold(
+            modifier = Modifier.nestedScroll(bar.nestedScrollConnection),
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            topBar = { TopAppBar(title = { Text("Settings", style = MaterialTheme.typography.headlineMedium) }) },
+            topBar = { LargeTopAppBar(title = { Text("Settings") }, scrollBehavior = bar) },
         ) { pad ->
             Column(
                 Modifier
@@ -801,7 +851,7 @@ fun Settings(
                 val eligible = Sources.all.filter {
                     (showReddit || it.kind != Kind.REDDIT) && (pixabayKey.isNotBlank() || it.kind != Kind.PIXABAY)
                 }
-                eligible.groupBy { Sources.groupOf(it.kind) }.forEach { (group, list) ->
+                eligible.groupBy { Sources.groupOf(it) }.forEach { (group, list) ->
                     val ids = list.map { it.id }.toSet()
                     Text(group, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -862,7 +912,7 @@ fun Settings(
 
                 Text("Appearance", style = MaterialTheme.typography.titleLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(0 to "Puja", 1 to "Material You", 2 to "AMOLED black").forEach { (m, label) ->
+                    listOf(1 to "Material You", 0 to "Puja", 2 to "AMOLED black").forEach { (m, label) ->
                         FilterChip(
                             selected = themeMode == m,
                             enabled = m != 1 || android.os.Build.VERSION.SDK_INT >= 31,
@@ -1048,4 +1098,94 @@ fun Saved(tick: Int, onOpen: (Opened) -> Unit) {
             }
         }
     }
+}
+
+private val coverCache = HashMap<String, List<Bitmap>>()
+
+/** A big rounded category card with a live 2x2 collage, Pixel Wallpapers style. */
+@Composable
+private fun CategoryCard(group: String, cover: Source, onClick: () -> Unit) {
+    val press = remember { MutableInteractionSource() }
+    val pressed by press.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        if (pressed) 0.95f else 1f,
+        spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium),
+        label = "cat",
+    )
+    val pics by produceState(coverCache[group] ?: emptyList<Bitmap>(), group) {
+        if (value.isEmpty()) {
+            value = try {
+                val p = withContext(Dispatchers.IO) { Feed.load(cover, Sort.HOT, null) }
+                p.items.take(4).mapNotNull { Thumbs.get(it.thumb) }.also { if (it.isNotEmpty()) coverCache[group] = it }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+    }
+    val fade by animateFloatAsState(if (pics.isNotEmpty()) 1f else 0f, tween(300), label = "cover")
+    Box(
+        Modifier
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .aspectRatio(1f)
+            .clip(RoundedCornerShape(28.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .clickable(interactionSource = press, indication = LocalIndication.current, onClick = onClick),
+    ) {
+        Column(Modifier.fillMaxSize().graphicsLayer { alpha = fade }) {
+            for (r in 0..1) {
+                Row(Modifier.weight(1f)) {
+                    for (c in 0..1) {
+                        val b = pics.getOrNull(r * 2 + c)
+                        Box(Modifier.weight(1f).fillMaxSize()) {
+                            if (b != null) {
+                                Image(
+                                    bitmap = b.asImageBitmap(),
+                                    contentDescription = null,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = ContentScale.Crop,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.65f)), startY = 120f),
+            ),
+        )
+        Text(
+            group,
+            color = Color.White,
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.align(Alignment.BottomStart).padding(16.dp),
+        )
+    }
+}
+
+/** Five dominant colours of a wallpaper, by counting 4-bit-per-channel buckets on a 24px copy. */
+private fun palette(b: Bitmap): List<Int> {
+    val s = Bitmap.createScaledBitmap(b, 24, 24, true)
+    val px = IntArray(24 * 24)
+    s.getPixels(px, 0, 24, 0, 0, 24, 24)
+    val counts = HashMap<Int, Int>()
+    for (p in px) {
+        val k = (((p shr 20) and 0xF) shl 8) or (((p shr 12) and 0xF) shl 4) or ((p shr 4) and 0xF)
+        counts[k] = (counts[k] ?: 0) + 1
+    }
+    val out = ArrayList<Int>()
+    for (e in counts.entries.sortedByDescending { it.value }) {
+        val r = ((e.key shr 8) and 0xF) * 17
+        val g = ((e.key shr 4) and 0xF) * 17
+        val bl = (e.key and 0xF) * 17
+        val far = out.none { o ->
+            kotlin.math.abs(((o shr 16) and 0xFF) - r) + kotlin.math.abs(((o shr 8) and 0xFF) - g) + kotlin.math.abs((o and 0xFF) - bl) < 90
+        }
+        if (far) out.add((0xFF shl 24) or (r shl 16) or (g shl 8) or bl)
+        if (out.size == 5) break
+    }
+    return out
 }

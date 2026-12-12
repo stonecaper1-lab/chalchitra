@@ -7,21 +7,21 @@
     <!-- three nested arches: the chalchitra frame, reduced to rhythm -->
     <path
         android:pathData="M30,84L30,52A24,24 0 0 1 78,52L78,84"
-        android:strokeColor="#E9C349"
+        android:strokeColor="#FFFFFF"
         android:strokeWidth="4"
         android:strokeLineCap="round" />
     <path
         android:pathData="M39,84L39,54A15,15 0 0 1 69,54L69,84"
-        android:strokeColor="#FFE08A"
+        android:strokeColor="#FFF3D6"
         android:strokeWidth="4"
         android:strokeLineCap="round" />
     <path
         android:pathData="M48,84L48,56A6,6 0 0 1 60,56L60,84"
-        android:strokeColor="#E9C349"
+        android:strokeColor="#FFFFFF"
         android:strokeWidth="4"
         android:strokeLineCap="round" />
     <!-- the light in the middle -->
     <path
-        android:fillColor="#FFE08A"
+        android:fillColor="#FFF3D6"
         android:pathData="M54,70m-3.2,0a3.2,3.2 0 1 1 6.4,0a3.2,3.2 0 1 1 -6.4,0" />
 </vector>
